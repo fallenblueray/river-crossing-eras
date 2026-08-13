@@ -425,14 +425,14 @@
     return c;
   }
 
-  function buildSpectrum(c, wind, depth, spread) {
+  function buildSpectrum(c, wind, depth, spread, ang) {
     const { n, tile } = c;
     const g = 9.81;
     const L = Math.max(wind * wind, 0.4) / g;
-    const lcut = L / 220;
-    const A = 0.00045;
-    const dirx = 0, dirz = 1;
-    const rnd = rng(1801 + (n * 13) + (tile | 0));
+    const lcut = L / 180;
+    const A = 0.0005;
+    const dirx = Math.sin(ang), dirz = Math.cos(ang);
+    const rnd = rng(3907 + ((tile * 97) | 0) + ((ang * 1000) | 0));
     for (let z = 0; z < n; z++) {
       for (let x = 0; x < n; x++) {
         const i = z * n + x;
@@ -444,8 +444,10 @@
           c.h0r[i] = c.h0i[i] = c.om[i] = 0;
           continue;
         }
-        const kd = Math.max(0, (kx * dirx + kz * dirz) / klen);
-        const dirTerm = Math.pow(kd, 1.2 + spread * 3.5) + 0.04 * (1 - spread);
+        const kd = (kx * dirx + kz * dirz) / klen;
+        const lobe = Math.pow(Math.max(kd, 0), 0.45 + spread * 1.1);
+        const back = 0.16 * Math.pow(Math.max(-kd, 0), 1.4);
+        const dirTerm = 0.22 + 0.78 * (lobe + back);
         const phil = A * Math.exp(-1 / ((klen * L) * (klen * L))) / (klen * klen * klen * klen)
           * Math.exp(-(klen * lcut) * (klen * lcut)) * dirTerm;
         const om = Math.sqrt(g * klen * Math.tanh(klen * depth));
@@ -530,25 +532,32 @@
     c.tex.needsUpdate = true;
   }
 
+  function rot2(x, z, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [c * x - s * z, s * x + c * z];
+  }
   function sampleHeight(cascades, x, z) {
     let h = 0;
+    const scales = [1, 0.55, 0.14];
     for (let ci = 0; ci < cascades.length; ci++) {
       const c = cascades[ci];
-      const u = ((x / c.tile) % 1 + 1) % 1;
-      const v = ((z / c.tile) % 1 + 1) % 1;
+      const p = rot2(x, z, c.ang);
+      const u = (((p[0] / c.tile) + c.offx) % 1 + 1) % 1;
+      const v = (((p[1] / c.tile) + c.offy) % 1 + 1) % 1;
       const ix = Math.min(c.n - 1, (u * c.n) | 0);
       const iz = Math.min(c.n - 1, (v * c.n) | 0);
-      h += c.hy[iz * c.n + ix];
+      h += c.hy[iz * c.n + ix] * scales[ci];
     }
-    return h;
+    const vary = 0.74 + 0.2 * Math.sin(x * 0.041 + z * 0.027) + 0.1 * Math.sin(z * 0.013 - x * 0.019);
+    return h * vary;
   }
 
   const waveCascades = [
-    makeCascade(64, 42, 11),
-    makeCascade(64, 15, 29),
-    makeCascade(64, 5.5, 47)
+    Object.assign(makeCascade(64, 173, 11), { ang: 0.09, offx: 0.13, offy: 0.41 }),
+    Object.assign(makeCascade(64, 67.3, 29), { ang: -0.51, offx: 0.62, offy: 0.17 }),
+    Object.assign(makeCascade(64, 21.9, 47), { ang: 0.78, offx: 0.28, offy: 0.73 })
   ];
-  waveCascades.forEach((c) => buildSpectrum(c, 14, 3.4, 0.28));
+  waveCascades.forEach((c) => buildSpectrum(c, 14, 3.4, 0.55, c.ang));
   let lastWind = 14, lastDepth = 3.4;
 
   const world = new THREE.Group();
@@ -572,7 +581,11 @@
       uMap0: { value: waveCascades[0].tex },
       uMap1: { value: waveCascades[1].tex },
       uMap2: { value: waveCascades[2].tex },
-      uTile: { value: new THREE.Vector3(42, 15, 5.5) },
+      uTile: { value: new THREE.Vector3(173, 67.3, 21.9) },
+      uAng: { value: new THREE.Vector3(0.09, -0.51, 0.78) },
+      uOff0: { value: new THREE.Vector2(0.13, 0.41) },
+      uOff1: { value: new THREE.Vector2(0.62, 0.17) },
+      uOff2: { value: new THREE.Vector2(0.28, 0.73) },
       uTime: { value: 0 },
       uFlow: { value: 0.62 },
       uQuality: { value: 0.88 },
@@ -594,31 +607,46 @@
       uniform sampler2D uMap1;
       uniform sampler2D uMap2;
       uniform vec3 uTile;
+      uniform vec3 uAng;
+      uniform vec2 uOff0;
+      uniform vec2 uOff1;
+      uniform vec2 uOff2;
       uniform float uFlow;
       uniform float uFogD;
 
-      vec4 tap(sampler2D m, vec2 xz, float tile) {
-        return texture2D(m, xz / tile);
+      vec2 rot2(vec2 p, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+      }
+      vec4 tap(sampler2D m, vec2 xz, float tile, float ang, vec2 off) {
+        return texture2D(m, rot2(xz, ang) / tile + off);
+      }
+      float heightAt(vec2 xz) {
+        return tap(uMap0, xz, uTile.x, uAng.x, uOff0).y
+             + tap(uMap1, xz, uTile.y, uAng.y, uOff1).y * 0.55
+             + tap(uMap2, xz, uTile.z, uAng.z, uOff2).y * 0.16;
       }
 
       void main() {
         vUv = uv;
         vec3 world = (modelMatrix * vec4(position, 1.0)).xyz;
         float bank = smoothstep(0.0, 0.07, uv.x) * smoothstep(1.0, 0.93, uv.x);
-        vec4 a = tap(uMap0, world.xz, uTile.x);
-        vec4 b = tap(uMap1, world.xz, uTile.y);
-        vec4 c = tap(uMap2, world.xz, uTile.z);
-        vec3 disp = (a.xyz + b.xyz * 0.55 + c.xyz * 0.12) * bank;
-        float foam = (a.w * 0.35 + b.w * 0.4 + c.w * 0.7) * bank;
+        float vary = 0.74 + 0.20 * sin(world.x * 0.041 + world.z * 0.027)
+                          + 0.10 * sin(world.z * 0.013 - world.x * 0.019);
+        vec4 a = tap(uMap0, world.xz, uTile.x, uAng.x, uOff0);
+        vec4 b = tap(uMap1, world.xz, uTile.y, uAng.y, uOff1);
+        vec4 c = tap(uMap2, world.xz, uTile.z, uAng.z, uOff2);
+        vec3 disp = (a.xyz + b.xyz * 0.55 + c.xyz * 0.16) * bank * vary;
+        float foam = (a.w * 0.3 + b.w * 0.4 + c.w * 0.65) * bank * vary;
         foam += (1.0 - bank) * (0.15 + uFlow * 0.5);
         world += disp;
-        float e = 0.35;
+        float e = 0.45;
         vec2 xz = world.xz;
-        float hL = tap(uMap0, xz + vec2(-e,0.0), uTile.x).y + tap(uMap1, xz + vec2(-e,0.0), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(-e,0.0), uTile.z).y * 0.35;
-        float hR = tap(uMap0, xz + vec2( e,0.0), uTile.x).y + tap(uMap1, xz + vec2( e,0.0), uTile.y).y * 0.55 + tap(uMap2, xz + vec2( e,0.0), uTile.z).y * 0.35;
-        float hD = tap(uMap0, xz + vec2(0.0,-e), uTile.x).y + tap(uMap1, xz + vec2(0.0,-e), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(0.0,-e), uTile.z).y * 0.35;
-        float hU = tap(uMap0, xz + vec2(0.0, e), uTile.x).y + tap(uMap1, xz + vec2(0.0, e), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(0.0, e), uTile.z).y * 0.35;
-        vNormalW = normalize(vec3((hL - hR) * bank, 2.0 * e, (hD - hU) * bank));
+        float hL = heightAt(xz + vec2(-e, 0.0));
+        float hR = heightAt(xz + vec2( e, 0.0));
+        float hD = heightAt(xz + vec2(0.0, -e));
+        float hU = heightAt(xz + vec2(0.0,  e));
+        vNormalW = normalize(vec3((hL - hR) * bank * vary, 2.0 * e, (hD - hU) * bank * vary));
         vFoam = clamp(foam, 0.0, 1.0);
         vHeight = disp.y;
         vWorld = world;
@@ -1274,7 +1302,7 @@
     const foamGrow = 0.05 + rf * 3.2;
     const foamDecay = 1.8 - rf * 1.1;
     if (Math.abs(wind - lastWind) > 0.6 || Math.abs(depth - lastDepth) > 0.25) {
-      waveCascades.forEach((c) => buildSpectrum(c, wind, depth, 0.18 + rf * 0.35));
+      waveCascades.forEach((c) => buildSpectrum(c, wind * (0.85 + c.ang * 0.2), depth, 0.48 + rf * 0.25, c.ang));
       lastWind = wind;
       lastDepth = depth;
     }
