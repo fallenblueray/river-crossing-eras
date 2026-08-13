@@ -181,7 +181,7 @@
         </div>
         <div class="dock flow-wrap">
           <div style="width:100%">
-            <div class="row"><label>River Flow</label><span class="val" id="v-rflow">62%</span></div>
+            <div class="row"><label>River Flow</label><span class="val" id="v-rflow">62% · choppy</span></div>
             <input id="p-rflow" type="range" min="0" max="100" step="1" value="62" />
           </div>
         </div>
@@ -321,7 +321,7 @@
     cone: new THREE.ConeGeometry(0.5, 1, 7),
     cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
     cone6: new THREE.ConeGeometry(0.5, 1, 6),
-    water: new THREE.PlaneGeometry(80, RLEN, 96, 180)
+    water: new THREE.PlaneGeometry(80, RLEN, 140, 260)
   };
 
   const mats = new Map();
@@ -350,6 +350,207 @@
     };
   }
 
+  function fft1d(re, im, n, inverse) {
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        const tr = re[i]; re[i] = re[j]; re[j] = tr;
+        const ti = im[i]; im[i] = im[j]; im[j] = ti;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = (inverse ? 1 : -1) * 2 * Math.PI / len;
+      const wlr = Math.cos(ang), wli = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let wr = 1, wi = 0;
+        const half = len >> 1;
+        for (let j = 0; j < half; j++) {
+          const p = i + j, q = p + half;
+          const vr = re[q] * wr - im[q] * wi;
+          const vi = re[q] * wi + im[q] * wr;
+          re[q] = re[p] - vr; im[q] = im[p] - vi;
+          re[p] += vr; im[p] += vi;
+          const nwr = wr * wlr - wi * wli;
+          wi = wr * wli + wi * wlr;
+          wr = nwr;
+        }
+      }
+    }
+    if (inverse) {
+      const inv = 1 / n;
+      for (let i = 0; i < n; i++) { re[i] *= inv; im[i] *= inv; }
+    }
+  }
+
+  function fft2d(re, im, n, inverse) {
+    const tr = new Float32Array(n), ti = new Float32Array(n);
+    for (let y = 0; y < n; y++) {
+      const o = y * n;
+      tr.set(re.subarray(o, o + n)); ti.set(im.subarray(o, o + n));
+      fft1d(tr, ti, n, inverse);
+      re.set(tr, o); im.set(ti, o);
+    }
+    for (let x = 0; x < n; x++) {
+      for (let y = 0; y < n; y++) { tr[y] = re[y * n + x]; ti[y] = im[y * n + x]; }
+      fft1d(tr, ti, n, inverse);
+      for (let y = 0; y < n; y++) { re[y * n + x] = tr[y]; im[y * n + x] = ti[y]; }
+    }
+  }
+
+  function makeCascade(n, tile, seed) {
+    const N = n * n;
+    const c = {
+      n, tile,
+      h0r: new Float32Array(N), h0i: new Float32Array(N),
+      om: new Float32Array(N), kx: new Float32Array(N), kz: new Float32Array(N),
+      hr: new Float32Array(N), hi: new Float32Array(N),
+      xr: new Float32Array(N), xi: new Float32Array(N),
+      zr: new Float32Array(N), zi: new Float32Array(N),
+      hx: new Float32Array(N), hz: new Float32Array(N), hy: new Float32Array(N),
+      foam: new Float32Array(N),
+      pix: new Float32Array(N * 4),
+      norm: 1,
+      dirtySpec: true
+    };
+    c.tex = new THREE.DataTexture(c.pix, n, n, THREE.RGBAFormat, THREE.FloatType);
+    c.tex.wrapS = c.tex.wrapT = THREE.RepeatWrapping;
+    c.tex.minFilter = THREE.LinearFilter;
+    c.tex.magFilter = THREE.LinearFilter;
+    c.tex.generateMipmaps = false;
+    c.tex.colorSpace = THREE.NoColorSpace;
+    c.tex.needsUpdate = true;
+    c.rand = rng(seed);
+    return c;
+  }
+
+  function buildSpectrum(c, wind, depth, spread) {
+    const { n, tile } = c;
+    const g = 9.81;
+    const L = Math.max(wind * wind, 0.4) / g;
+    const lcut = L / 220;
+    const A = 0.00045;
+    const dirx = 0, dirz = 1;
+    const rnd = rng(1801 + (n * 13) + (tile | 0));
+    for (let z = 0; z < n; z++) {
+      for (let x = 0; x < n; x++) {
+        const i = z * n + x;
+        const kx = ((x < n / 2 ? x : x - n) * 2 * Math.PI) / tile;
+        const kz = ((z < n / 2 ? z : z - n) * 2 * Math.PI) / tile;
+        c.kx[i] = kx; c.kz[i] = kz;
+        const klen = Math.hypot(kx, kz);
+        if (klen < 1e-5) {
+          c.h0r[i] = c.h0i[i] = c.om[i] = 0;
+          continue;
+        }
+        const kd = Math.max(0, (kx * dirx + kz * dirz) / klen);
+        const dirTerm = Math.pow(kd, 1.2 + spread * 3.5) + 0.04 * (1 - spread);
+        const phil = A * Math.exp(-1 / ((klen * L) * (klen * L))) / (klen * klen * klen * klen)
+          * Math.exp(-(klen * lcut) * (klen * lcut)) * dirTerm;
+        const om = Math.sqrt(g * klen * Math.tanh(klen * depth));
+        const oh = om * Math.sqrt(Math.max(depth, 0.3) / g);
+        const att = oh < 1 ? 0.5 * oh * oh : 1;
+        const spec = Math.max(phil * att, 0);
+        const u1 = Math.max(rnd(), 1e-6), u2 = rnd();
+        const r = Math.sqrt(-2 * Math.log(u1));
+        const t = 6.28318530718 * u2;
+        const amp = Math.sqrt(spec * 0.5);
+        c.h0r[i] = r * Math.cos(t) * amp;
+        c.h0i[i] = r * Math.sin(t) * amp;
+        c.om[i] = om;
+      }
+    }
+    c.dirtySpec = false;
+    c.needNorm = true;
+  }
+
+  function stepCascade(c, time, amp, chop, whitecap, foamGrow, foamDecay, dt) {
+    const { n, tile } = c;
+    const N = n * n;
+    for (let i = 0; i < N; i++) {
+      const z = (i / n) | 0, x = i - z * n;
+      const jn = ((n - z) % n) * n + ((n - x) % n);
+      const w = c.om[i];
+      const cs = Math.cos(w * time), sn = Math.sin(w * time);
+      const pR = c.h0r[i] * cs - c.h0i[i] * sn;
+      const pI = c.h0r[i] * sn + c.h0i[i] * cs;
+      const qR = c.h0r[jn] * cs - c.h0i[jn] * sn;
+      const qI = -(c.h0r[jn] * sn + c.h0i[jn] * cs);
+      const hr = pR + qR, hi = pI + qI;
+      c.hr[i] = hr; c.hi[i] = hi;
+      const klen = Math.hypot(c.kx[i], c.kz[i]) + 1e-6;
+      c.xr[i] = -hi * c.kx[i] / klen;
+      c.xi[i] = hr * c.kx[i] / klen;
+      c.zr[i] = -hi * c.kz[i] / klen;
+      c.zi[i] = hr * c.kz[i] / klen;
+    }
+    fft2d(c.hr, c.hi, n, true);
+    fft2d(c.xr, c.xi, n, true);
+    fft2d(c.zr, c.zi, n, true);
+    if (c.needNorm) {
+      let r = 0;
+      for (let i = 0; i < N; i++) r += c.hr[i] * c.hr[i];
+      c.norm = 1 / (Math.sqrt(r / N) * 2.6 + 1e-6);
+      c.needNorm = false;
+    }
+    const s = c.norm * amp;
+    const dxs = s * chop;
+    const cell = tile / n;
+    for (let z = 0; z < n; z++) {
+      for (let x = 0; x < n; x++) {
+        const i = z * n + x;
+        const sign = ((x + z) & 1) ? -1 : 1;
+        c.hy[i] = c.hr[i] * sign * s;
+        c.hx[i] = c.xr[i] * sign * dxs;
+        c.hz[i] = c.zr[i] * sign * dxs;
+      }
+    }
+    for (let z = 0; z < n; z++) {
+      for (let x = 0; x < n; x++) {
+        const i = z * n + x;
+        const ip = z * n + ((x + 1) % n);
+        const im = z * n + ((x + n - 1) % n);
+        const jp = ((z + 1) % n) * n + x;
+        const jm = ((z + n - 1) % n) * n + x;
+        const dhxdx = (c.hx[ip] - c.hx[im]) / (2 * cell);
+        const dhzdz = (c.hz[jp] - c.hz[jm]) / (2 * cell);
+        const dhxdz = (c.hx[jp] - c.hx[jm]) / (2 * cell);
+        const J = (1 + dhxdx) * (1 + dhzdz) - dhxdz * dhxdz;
+        let foam = c.foam[i] * Math.exp(-foamDecay * dt);
+        if (J < whitecap) foam += (whitecap - J) * foamGrow * dt;
+        c.foam[i] = foam > 1 ? 1 : foam < 0 ? 0 : foam;
+        const o = i * 4;
+        c.pix[o] = c.hx[i];
+        c.pix[o + 1] = c.hy[i];
+        c.pix[o + 2] = c.hz[i];
+        c.pix[o + 3] = c.foam[i];
+      }
+    }
+    c.tex.needsUpdate = true;
+  }
+
+  function sampleHeight(cascades, x, z) {
+    let h = 0;
+    for (let ci = 0; ci < cascades.length; ci++) {
+      const c = cascades[ci];
+      const u = ((x / c.tile) % 1 + 1) % 1;
+      const v = ((z / c.tile) % 1 + 1) % 1;
+      const ix = Math.min(c.n - 1, (u * c.n) | 0);
+      const iz = Math.min(c.n - 1, (v * c.n) | 0);
+      h += c.hy[iz * c.n + ix];
+    }
+    return h;
+  }
+
+  const waveCascades = [
+    makeCascade(64, 42, 11),
+    makeCascade(64, 15, 29),
+    makeCascade(64, 5.5, 47)
+  ];
+  waveCascades.forEach((c) => buildSpectrum(c, 14, 3.4, 0.28));
+  let lastWind = 14, lastDepth = 3.4;
+
   const world = new THREE.Group();
   scene.add(world);
 
@@ -368,18 +569,17 @@
 
   const waterMat = new THREE.ShaderMaterial({
     uniforms: {
+      uMap0: { value: waveCascades[0].tex },
+      uMap1: { value: waveCascades[1].tex },
+      uMap2: { value: waveCascades[2].tex },
+      uTile: { value: new THREE.Vector3(42, 15, 5.5) },
       uTime: { value: 0 },
-      uFlow: { value: 0.55 },
+      uFlow: { value: 0.62 },
       uQuality: { value: 0.88 },
-      uDeep: { value: new THREE.Color(0x14545c) },
-      uShallow: { value: new THREE.Color(0x3d907c) },
+      uDeep: { value: new THREE.Color(0x0b3a44) },
+      uShallow: { value: new THREE.Color(0x1f7a72) },
       uFog: { value: new THREE.Color(0xc8d6c9) },
       uFogD: { value: 0.0042 },
-      uWind: { value: 8.0 },
-      uDepth: { value: 3.4 },
-      uChop: { value: 0.72 },
-      uWhitecap: { value: 0.38 },
-      uEngineered: { value: 0.0 },
       uSunDir: { value: new THREE.Vector3(0.35, 0.82, 0.22).normalize() },
       uSky: { value: new THREE.Color(0xb9d0e0) }
     },
@@ -390,74 +590,38 @@
       varying float vFoam;
       varying vec3 vWorld;
       varying vec3 vNormalW;
-      uniform float uTime;
+      uniform sampler2D uMap0;
+      uniform sampler2D uMap1;
+      uniform sampler2D uMap2;
+      uniform vec3 uTile;
       uniform float uFlow;
       uniform float uFogD;
-      uniform float uWind;
-      uniform float uDepth;
-      uniform float uChop;
-      uniform float uWhitecap;
-      uniform float uEngineered;
 
-      float tnh(float x) {
-        float e = exp(-2.0 * clamp(x, -12.0, 12.0));
-        return (1.0 - e) / (1.0 + e);
-      }
-
-      void gerstner(
-        inout vec3 disp, inout vec4 jac, inout vec2 slope,
-        vec2 xz, float amp, float lambda, float ang, float phi, float Q, float t, float depth
-      ) {
-        float k = 6.28318530718 / lambda;
-        vec2 D = vec2(sin(ang), cos(ang));
-        float omega = sqrt(9.81 * k * tnh(k * depth));
-        float omegaH = omega * sqrt(max(depth, 0.2) / 9.81);
-        amp *= (omegaH < 1.0) ? (0.5 * omegaH * omegaH) : 1.0;
-        float psi = k * dot(D, xz) - omega * t + phi;
-        float s = sin(psi);
-        float c = cos(psi);
-        disp.x += Q * amp * D.x * c;
-        disp.z += Q * amp * D.y * c;
-        disp.y += amp * s;
-        jac.x += -Q * amp * k * D.x * D.x * s;
-        jac.y += -Q * amp * k * D.y * D.y * s;
-        jac.z += -Q * amp * k * D.x * D.y * s;
-        slope += amp * k * D * c;
+      vec4 tap(sampler2D m, vec2 xz, float tile) {
+        return texture2D(m, xz / tile);
       }
 
       void main() {
         vUv = uv;
         vec3 world = (modelMatrix * vec4(position, 1.0)).xyz;
-        float t = uTime;
-        float energy = mix(0.55, 1.35, clamp(uFlow, 0.0, 1.4)) * mix(1.0, 0.42, uEngineered);
-        float Q = clamp(uChop * mix(1.0, 0.55, uEngineered), 0.2, 0.95);
-        float wind = max(uWind, 2.0);
-        float amp0 = 0.11 * energy * (0.65 + wind * 0.045);
-        vec3 disp = vec3(0.0);
-        vec4 jac = vec4(0.0);
-        vec2 slope = vec2(0.0);
-        float bank = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
-        amp0 *= bank;
-
-        gerstner(disp, jac, slope, world.xz, amp0 * 1.00, 26.0, 0.04, 0.20, Q, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.72, 18.0, -0.18, 1.70, Q, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.48, 13.0, 0.31, 2.90, Q, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.55, 9.2,  0.12, 0.80 + 3.14159, Q * 0.9, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.38, 6.4, -0.42, 2.10, Q * 0.9, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.30, 5.1,  0.55, 4.20, Q * 0.85, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.22, 3.4, -0.22, 5.50, Q * 0.75, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.16, 2.3,  0.70, 1.10, Q * 0.7, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.12, 1.55,-0.90, 3.30, Q * 0.65, t, uDepth);
-        gerstner(disp, jac, slope, world.xz, amp0 * 0.09, 1.15, 0.28, 6.10, Q * 0.6, t, uDepth);
-
+        float bank = smoothstep(0.0, 0.07, uv.x) * smoothstep(1.0, 0.93, uv.x);
+        vec4 a = tap(uMap0, world.xz, uTile.x);
+        vec4 b = tap(uMap1, world.xz, uTile.y);
+        vec4 c = tap(uMap2, world.xz, uTile.z);
+        vec3 disp = (a.xyz + b.xyz * 0.55 + c.xyz * 0.12) * bank;
+        float foam = (a.w * 0.35 + b.w * 0.4 + c.w * 0.7) * bank;
+        foam += (1.0 - bank) * (0.15 + uFlow * 0.5);
         world += disp;
-        float J = (1.0 + jac.x) * (1.0 + jac.y) - jac.z * jac.z;
-        float crest = smoothstep(uWhitecap, uWhitecap - 0.5, J);
-        float edgeFoam = (1.0 - bank) * (0.35 + uFlow * 0.4);
-        vFoam = clamp(crest * (0.45 + uFlow * 0.7) + edgeFoam, 0.0, 1.0);
+        float e = 0.35;
+        vec2 xz = world.xz;
+        float hL = tap(uMap0, xz + vec2(-e,0.0), uTile.x).y + tap(uMap1, xz + vec2(-e,0.0), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(-e,0.0), uTile.z).y * 0.35;
+        float hR = tap(uMap0, xz + vec2( e,0.0), uTile.x).y + tap(uMap1, xz + vec2( e,0.0), uTile.y).y * 0.55 + tap(uMap2, xz + vec2( e,0.0), uTile.z).y * 0.35;
+        float hD = tap(uMap0, xz + vec2(0.0,-e), uTile.x).y + tap(uMap1, xz + vec2(0.0,-e), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(0.0,-e), uTile.z).y * 0.35;
+        float hU = tap(uMap0, xz + vec2(0.0, e), uTile.x).y + tap(uMap1, xz + vec2(0.0, e), uTile.y).y * 0.55 + tap(uMap2, xz + vec2(0.0, e), uTile.z).y * 0.35;
+        vNormalW = normalize(vec3((hL - hR) * bank, 2.0 * e, (hD - hU) * bank));
+        vFoam = clamp(foam, 0.0, 1.0);
         vHeight = disp.y;
         vWorld = world;
-        vNormalW = normalize(vec3(-slope.x, 1.0, -slope.y));
         vec4 mv = viewMatrix * vec4(world, 1.0);
         vFog = 1.0 - exp(-length(mv.xyz) * uFogD);
         gl_Position = projectionMatrix * mv;
@@ -496,26 +660,26 @@
 
         float F0 = 0.02;
         float fres = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
-        float rough = mix(0.24, 0.55, vFoam);
-        float spec = ggx(ndh, rough) * fres / (4.0 * ndv + 0.12);
+        float rough = mix(mix(0.12, 0.28, 1.0 - uQuality), 0.62, vFoam);
+        float spec = ggx(ndh, rough) * fres / (4.0 * ndv + 0.08);
 
-        vec3 dirtyD = vec3(0.16, 0.14, 0.08);
-        vec3 dirtyS = vec3(0.27, 0.23, 0.12);
-        vec3 deep = mix(dirtyD, uDeep, uQuality);
+        vec3 dirtyD = vec3(0.12, 0.11, 0.06);
+        vec3 dirtyS = vec3(0.22, 0.20, 0.10);
+        vec3 deep = mix(dirtyD, uDeep * 0.72, uQuality);
         vec3 shallow = mix(dirtyS, uShallow, uQuality);
-        float face = 0.38 + clamp(vHeight * 1.8, -0.15, 0.35);
-        vec3 waterCol = mix(deep, shallow, face);
-        vec3 foamCol = mix(vec3(0.42, 0.38, 0.26), vec3(0.78, 0.84, 0.82), uQuality);
-        vec3 albedo = mix(waterCol, foamCol, vFoam);
+        vec3 waterCol = mix(deep, shallow, 0.32 + clamp(vHeight * 0.55, -0.1, 0.4));
+        vec3 foamCol = mix(vec3(0.38, 0.34, 0.24), vec3(0.92, 0.94, 0.93), uQuality);
+        vec3 albedo = mix(waterCol, foamCol, pow(clamp(vFoam * (0.7 + uFlow * 0.9), 0.0, 1.0), 0.75));
 
-        float sssH = max(vHeight + 0.08, 0.0) * pow(max(dot(L, -V), 0.0), 3.0);
-        float sss = 0.35 * sssH + 0.18 * ndv * ndv;
-        vec3 sssCol = waterCol * vec3(0.9, 1.18, 0.88);
-        vec3 diffuse = albedo * (0.22 + 0.55 * ndl) + sssCol * sss * (1.0 - vFoam);
-        vec3 color = mix(diffuse, uSky, fres * (1.0 - vFoam) * 0.85);
-        color += spec * mix(vec3(1.0), foamCol, vFoam) * 1.7;
-        color = mix(color, uFog, clamp(vFog * 0.85, 0.0, 1.0));
-        gl_FragColor = vec4(color, 0.97);
+        float sssH = max(vHeight + 0.15, 0.0) * pow(max(dot(L, -V), 0.0), 3.0);
+        vec3 sss = waterCol * vec3(0.85, 1.22, 0.92) * (0.45 * sssH + 0.16 * ndv * ndv);
+        vec3 diff = albedo * (0.16 + 0.62 * ndl) + sss * (1.0 - vFoam);
+        vec3 color = mix(diff, uSky * 1.05, fres * (1.0 - vFoam) * 0.92);
+        color += spec * vec3(1.15, 1.12, 1.05) * mix(1.8, 0.55, vFoam);
+        float spark = pow(ndh, mix(220.0, 40.0, vFoam)) * (0.15 + uFlow * 0.7);
+        color += spark * vec3(1.0, 0.97, 0.9);
+        color = mix(color, uFog, clamp(vFog * 0.8, 0.0, 1.0));
+        gl_FragColor = vec4(color, 0.98);
       }
     `,
     transparent: true,
@@ -523,7 +687,7 @@
   });
   const water = new THREE.Mesh(GEO.water, waterMat);
   water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.22;
+  water.position.y = -0.28;
   water.renderOrder = 2;
   world.add(water);
 
@@ -957,7 +1121,9 @@
     document.getElementById('v-quality').textContent = qualityLabel(state.waterQuality);
     document.getElementById('v-eng').textContent = `${state.engineered}%`;
     document.getElementById('v-boats').textContent = `${state.boatTraffic} /h`;
-    document.getElementById('v-rflow').textContent = `${state.riverFlow}%`;
+    const f = state.riverFlow;
+    const sea = f < 12 ? 'still' : f < 32 ? 'rippled' : f < 55 ? 'choppy' : f < 78 ? 'rough' : 'breaking';
+    document.getElementById('v-rflow').textContent = `${f}% · ${sea}`;
   }
   function setView(name, instant) {
     state.view = name;
@@ -1055,23 +1221,8 @@
   const tmpV = new THREE.Vector3();
   function ease(t) { return t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2; }
 
-  function waveY(x, z, t, flow01, engineered, wind, depth) {
-    const energy = (0.55 + 0.8 * flow01) * (1 - 0.58 * engineered);
-    const amp = 0.11 * energy * (0.65 + wind * 0.045);
-    const waves = [
-      [1.00, 26.0, 0.04, 0.20],
-      [0.72, 18.0, -0.18, 1.70],
-      [0.48, 13.0, 0.31, 2.90],
-      [0.55, 9.2, 0.12, 0.80 + Math.PI]
-    ];
-    let y = 0;
-    for (const [s, lambda, ang, phi] of waves) {
-      const k = Math.PI * 2 / lambda;
-      const Dx = Math.sin(ang), Dz = Math.cos(ang);
-      const omega = Math.sqrt(9.81 * k * Math.tanh(k * depth));
-      y += s * amp * Math.sin(k * (Dx * x + Dz * z) - omega * t + phi);
-    }
-    return y;
+  function waveY(x, z) {
+    return sampleHeight(waveCascades, x, z);
   }
 
   function animate() {
@@ -1112,14 +1263,28 @@
     waterMat.uniforms.uQuality.value = d.waterQuality / 100;
     waterMat.uniforms.uFog.value.copy(d.fog);
     waterMat.uniforms.uSky.value.copy(d.sky);
-    const flow01 = (state.riverFlow / 100) * (0.28 + d.flowRate / 380);
-    waterMat.uniforms.uFlow.value = flow01;
-    waterMat.uniforms.uTime.value = t;
-    waterMat.uniforms.uWind.value = 4.0 + d.flowRate / 400 * 16.0;
-    waterMat.uniforms.uDepth.value = 2.1 + d.riverWidth / 80 * 2.4;
-    waterMat.uniforms.uChop.value = 0.48 + flow01 * 0.42;
-    waterMat.uniforms.uWhitecap.value = 0.28 + d.waterQuality / 100 * 0.18 + d.engineered / 280;
-    waterMat.uniforms.uEngineered.value = d.engineered / 100;
+    const rf = state.riverFlow / 100;
+    const flow01 = rf;
+    const timeScale = 0.06 + rf * rf * 2.6 + d.flowRate / 900;
+    const amp = (0.025 + Math.pow(rf, 1.15) * 0.82) * (1 - d.engineered / 100 * 0.4);
+    const chop = 0.22 + rf * 0.55;
+    const wind = 1.2 + rf * 20 + d.flowRate / 80;
+    const depth = 2.0 + d.riverWidth / 80 * 2.6;
+    const whitecap = 0.62 - rf * 0.4 + d.engineered / 280;
+    const foamGrow = 0.05 + rf * 3.2;
+    const foamDecay = 1.8 - rf * 1.1;
+    if (Math.abs(wind - lastWind) > 0.6 || Math.abs(depth - lastDepth) > 0.25) {
+      waveCascades.forEach((c) => buildSpectrum(c, wind, depth, 0.18 + rf * 0.35));
+      lastWind = wind;
+      lastDepth = depth;
+    }
+    const simT = t * timeScale;
+    const weights = [1.0, 0.38 + rf * 0.12, 0.10 + rf * 0.08];
+    waveCascades.forEach((c, i) => {
+      stepCascade(c, simT + i * 13.7, amp * weights[i], chop, whitecap, foamGrow, foamDecay, dt);
+    });
+    waterMat.uniforms.uFlow.value = rf;
+    waterMat.uniforms.uTime.value = simT;
     waterMat.uniforms.uSunDir.value.copy(sun.position).normalize();
 
     layoutAnchors();
@@ -1140,23 +1305,19 @@
       if (state.tourT > 8) { state.tourT = 0; setEra(state.era + 1, true); }
     }
 
-    const speed = flow01 * 7;
-    const wWind = 4.0 + d.flowRate / 400 * 16.0;
-    const wDepth = 2.1 + d.riverWidth / 80 * 2.4;
-    const wEng = d.engineered / 100;
+    const speed = (0.15 + flow01 * 1.6) * 5;
     boats.forEach((b) => {
       b.z += b.dir * b.speed * speed * dt * 0.32;
       if (b.z > 140) b.z = -140;
       if (b.z < -140) b.z = 140;
-      const amp = Math.max(5, d.riverWidth * 0.3);
-      const x = THREE.MathUtils.clamp(b.lane, -amp, amp);
-      const y = -0.08 + waveY(x, b.z, t, flow01, wEng, wWind, wDepth);
-      b.mesh.position.set(x, y, b.z);
+      const half = Math.max(5, d.riverWidth * 0.3);
+      const x = THREE.MathUtils.clamp(b.lane, -half, half);
+      b.mesh.position.set(x, -0.06 + waveY(x, b.z), b.z);
       b.mesh.rotation.y = b.dir > 0 ? 0 : Math.PI;
     });
     if (ferry) {
       const fx = Math.sin(t * 0.2 * (0.35 + flow01)) * d.riverWidth * 0.3;
-      ferry.position.set(fx, -0.04 + waveY(fx, 20, t, flow01, wEng, wWind, wDepth), 20);
+      ferry.position.set(fx, -0.02 + waveY(fx, 20), 20);
       ferry.rotation.y = Math.PI / 2 + Math.cos(t * 0.2) * 0.18;
     }
     cars.forEach((c) => {
