@@ -719,6 +719,11 @@
   water.renderOrder = 2;
   world.add(water);
 
+  const panzer = createPanzerIV();
+  panzer.scale.setScalar(0.92);
+  world.add(panzer);
+  let tankU = 0.42;
+
   const walls = new THREE.Group();
   world.add(walls);
   const wallL = add(walls, GEO.box, M(0x8d8982), [0, 0.55, 0], [0.7, 1.2, RLEN - 20], null, false);
@@ -885,6 +890,103 @@
     add(g, GEO.box, M(0x8a2a1e), [-4.1, 1.3, 0], [2.8, 1.25, 1.75]);
     add(g, GEO.cyl, M(0x2a2a2a), [2.8, 1.9, 0], [0.4, 0.8, 0.4]);
     return g;
+  }
+
+  function createPanzerIV() {
+    const root = new THREE.Group();
+    const paint = M(0x9a7d42);
+    const shade = M(0x7a6236);
+    const rubber = M(0x2a2927);
+    const steel = M(0x3c3a37);
+    const rust = M(0x5a4636);
+    const dark = M(0x4a453c);
+    const wheels = [];
+
+    function wheel(r, thick, hub) {
+      const w = new THREE.Group();
+      add(w, GEO.cyl, rubber, [0, 0, 0], [r * 2, thick, r * 2], [Math.PI / 2, 0, 0]);
+      add(w, GEO.cyl, hub || paint, [0, 0, 0], [r * 1.25, thick + 0.04, r * 1.25], [Math.PI / 2, 0, 0]);
+      add(w, GEO.cyl, steel, [0, 0, 0], [r * 0.35, thick + 0.06, r * 0.35], [Math.PI / 2, 0, 0]);
+      return w;
+    }
+    function sprocket(r) {
+      const w = new THREE.Group();
+      add(w, GEO.cyl, shade, [0, 0, 0], [r * 2, 0.18, r * 2], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        add(w, GEO.box, steel, [Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, 0], [0.1, r * 0.7, 0.08]);
+      }
+      add(w, GEO.cyl, steel, [0, 0, 0], [r * 0.4, 0.22, r * 0.4], [Math.PI / 2, 0, 0]);
+      return w;
+    }
+
+    add(root, GEO.box, paint, [0.05, 0.98, 0], [5.45, 0.92, 2.32]);
+    add(root, GEO.box, paint, [0.05, 1.58, 0], [4.55, 0.52, 2.22]);
+    add(root, GEO.box, shade, [2.35, 1.38, 0], [0.85, 0.38, 2.15]);
+    add(root, GEO.box, shade, [-2.45, 1.42, 0], [0.55, 0.42, 2.18]);
+    add(root, GEO.box, dark, [0.05, 1.42, 1.18], [5.5, 0.07, 0.38]);
+    add(root, GEO.box, dark, [0.05, 1.42, -1.18], [5.5, 0.07, 0.38]);
+    add(root, GEO.box, paint, [0.15, 1.12, 1.24], [4.7, 0.68, 0.07]);
+    add(root, GEO.box, paint, [0.15, 1.12, -1.24], [4.7, 0.68, 0.07]);
+    add(root, GEO.box, steel, [0.05, 0.1, 1.05], [5.55, 0.09, 0.4]);
+    add(root, GEO.box, steel, [0.05, 0.1, -1.05], [5.55, 0.09, 0.4]);
+    add(root, GEO.box, steel, [0.05, 1.06, 1.05], [4.15, 0.07, 0.3]);
+    add(root, GEO.box, steel, [0.05, 1.06, -1.05], [4.15, 0.07, 0.3]);
+
+    const turret = new THREE.Group();
+    turret.position.set(0.15, 2.02, 0);
+    add(turret, GEO.box, paint, [0, 0.38, 0], [2.28, 0.82, 2.02]);
+    add(turret, GEO.box, shade, [1.05, 0.18, 0], [0.72, 0.68, 1.48]);
+    add(turret, GEO.cyl, shade, [2.95, 0.16, 0], [0.17, 3.15, 0.17], [0, 0, Math.PI / 2]);
+    add(turret, GEO.cyl, steel, [4.55, 0.16, 0], [0.23, 0.26, 0.23], [0, 0, Math.PI / 2]);
+    add(turret, GEO.cyl, steel, [4.4, 0.16, 0], [0.27, 0.1, 0.27], [0, 0, Math.PI / 2]);
+    add(turret, GEO.cyl, paint, [-0.38, 0.95, 0.12], [0.52, 0.36, 0.52]);
+    add(turret, GEO.cyl, shade, [-0.38, 1.16, 0.12], [0.4, 0.1, 0.4]);
+    add(turret, GEO.cyl, steel, [-0.18, 1.28, 0.12], [0.035, 0.32, 0.035]);
+    add(turret, GEO.box, dark, [0.2, 0.55, 1.05], [1.4, 0.55, 0.08]);
+    add(turret, GEO.box, dark, [0.2, 0.55, -1.05], [1.4, 0.55, 0.08]);
+    root.add(turret);
+
+    add(root, GEO.cyl, rust, [-2.55, 1.52, 0.48], [0.11, 0.62, 0.11], [0, 0, 0.55]);
+    add(root, GEO.cyl, rust, [-2.55, 1.52, -0.48], [0.11, 0.62, 0.11], [0, 0, 0.55]);
+    add(root, GEO.cyl, paint, [-2.35, 2.12, 0], [0.42, 0.16, 0.42], [Math.PI / 2, 0, 0]);
+    add(root, GEO.cyl, steel, [-1.55, 2.55, -0.72], [0.022, 1.45, 0.022]);
+    add(root, GEO.box, dark, [1.85, 1.72, 0.95], [0.7, 0.12, 0.18]);
+    add(root, GEO.box, dark, [-1.1, 1.72, 0.95], [0.55, 0.1, 0.14]);
+
+    const zs = [1.06, -1.06];
+    const roadX = [1.95, 1.35, 0.75, 0.15, -0.45, -1.05, -1.65, -2.22];
+    zs.forEach((z) => {
+      roadX.forEach((x) => {
+        const w = wheel(0.235, 0.16, paint);
+        w.position.set(x, 0.235, z);
+        root.add(w);
+        wheels.push(w);
+      });
+      const sp = sprocket(0.38);
+      sp.position.set(2.58, 0.52, z);
+      root.add(sp);
+      wheels.push(sp);
+      const idl = wheel(0.3, 0.16, shade);
+      idl.position.set(-2.68, 0.5, z);
+      root.add(idl);
+      wheels.push(idl);
+      [-1.35, -0.25, 0.75, 1.8].forEach((x) => {
+        const rr = wheel(0.11, 0.12, shade);
+        rr.position.set(x, 1.04, z);
+        root.add(rr);
+        wheels.push(rr);
+      });
+    });
+
+    root.userData.wheels = wheels;
+    root.userData.turret = turret;
+    root.userData.sculptRuntime = {
+      nodes: { hull: root, turret, wheels },
+      sockets: { gun: turret, cupola: turret },
+      notes: 'Single-view reconstruction; far side mirrored. Tracks are slab belts, not link mesh.'
+    };
+    return root;
   }
 
   function buildBridge(type, width) {
@@ -1355,6 +1457,18 @@
       c.mesh.rotation.y = c.dir > 0 ? 0 : Math.PI;
     });
     if (train) train.position.set(Math.sin(t * 0.17) * (d.riverWidth + 18) * 0.4, 3.85, 0);
+    {
+      const decks = { wild: 0.78, trade: 2.52, industrial: 3.72, present: 4.18, restored: 2.96 };
+      const deck = decks[ERAS[state.era].id] || 2.5;
+      const span = d.riverWidth * 0.5 + 16;
+      tankU = (tankU + dt * 0.16) % 2;
+      const going = tankU < 1;
+      const u = going ? tankU : 2 - tankU;
+      panzer.position.set(THREE.MathUtils.lerp(-span, span, u), deck, 0);
+      panzer.rotation.y = going ? 0 : Math.PI;
+      const spin = (going ? -1 : 1) * dt * 4.2;
+      panzer.userData.wheels.forEach((w) => { w.rotation.z += spin; });
+    }
     smokes.forEach((s) => {
       const ph = (t * 0.32 + s.phase) % 1;
       const baseX = bx(s.ch.side, s.ch.inland, d.riverWidth) - 2.4;
