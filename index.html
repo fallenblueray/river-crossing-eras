@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>River Crossing · Five Eras</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Fraunces:opsz,wght@9..144,560;9..144,640&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0e1110;
+      --panel: rgba(16, 19, 18, 0.78);
+      --stroke: rgba(232, 220, 200, 0.12);
+      --ink: #efe7d8;
+      --muted: #9a9386;
+      --accent: #c45c48;
+      --water: #3d8f86;
+      --shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: "DM Sans", "Segoe UI", sans-serif; }
+    #app { position: relative; width: 100%; height: 100%; }
+    #c { display: block; width: 100%; height: 100%; }
+    .vignette {
+      pointer-events: none; position: absolute; inset: 0; z-index: 2;
+      background: radial-gradient(ellipse at 50% 45%, transparent 48%, rgba(8, 10, 9, 0.4) 100%);
+    }
+    .hud { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    .hud > * { pointer-events: auto; }
+    .topbar {
+      position: absolute; top: 16px; left: 16px; right: 16px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    }
+    .brand {
+      background: var(--panel); backdrop-filter: blur(16px);
+      border: 1px solid var(--stroke); border-radius: 16px;
+      padding: 12px 16px 11px; box-shadow: var(--shadow); min-width: 220px;
+    }
+    .brand h1 {
+      font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 640;
+      letter-spacing: -0.02em; line-height: 1.1;
+    }
+    .brand p { margin-top: 3px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 740px; }
+    .tab, .era-btn, .btn, .season-btn {
+      border: 1px solid var(--stroke); background: var(--panel); color: var(--ink);
+      font: 600 11px/1 "DM Sans", sans-serif; letter-spacing: 0.12em;
+      text-transform: uppercase; cursor: pointer; transition: 0.18s ease;
+    }
+    .tab { padding: 9px 11px; border-radius: 999px; backdrop-filter: blur(16px); }
+    .tab:hover, .era-btn:hover, .btn:hover, .season-btn:hover { border-color: rgba(232, 220, 200, 0.32); }
+    .tab.on, .season-btn.on { background: var(--ink); color: #161816; border-color: var(--ink); }
+    .era-wrap {
+      position: absolute; top: 86px; left: 50%; transform: translateX(-50%);
+      background: var(--panel); backdrop-filter: blur(16px);
+      border: 1px solid var(--stroke); border-radius: 999px;
+      padding: 5px; display: flex; gap: 3px; box-shadow: var(--shadow);
+    }
+    .era-btn { padding: 9px 16px; border-radius: 999px; border-color: transparent; background: transparent; }
+    .era-btn.on { background: var(--accent); color: #fff8f2; }
+    .panel {
+      position: absolute; top: 150px; left: 16px; width: 292px;
+      background: var(--panel); backdrop-filter: blur(18px);
+      border: 1px solid var(--stroke); border-radius: 18px;
+      padding: 16px 16px 14px; box-shadow: var(--shadow);
+      max-height: calc(100% - 250px); overflow: auto;
+    }
+    .panel h2 {
+      font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .control { margin-bottom: 13px; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .row label { font-size: 12px; font-weight: 600; }
+    .row .val { font-size: 11px; color: var(--water); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      background: #2a2f2c; border-radius: 99px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: #efe7d8; border: 2px solid #121412; cursor: pointer;
+    }
+    .story {
+      margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--stroke);
+      font-size: 12.5px; line-height: 1.5; color: #d5cec0;
+    }
+    .story b {
+      display: block; font-family: Fraunces, Georgia, serif; font-size: 16px;
+      color: var(--ink); margin-bottom: 4px; font-weight: 560;
+    }
+    .badge {
+      display: inline-block; margin-bottom: 6px; font-size: 10px;
+      letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent);
+    }
+    .bottom {
+      position: absolute; left: 16px; right: 16px; bottom: 16px;
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .dock {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--panel); backdrop-filter: blur(16px);
+      border: 1px solid var(--stroke); border-radius: 16px;
+      padding: 10px 12px; box-shadow: var(--shadow);
+    }
+    .btn { padding: 9px 16px; border-radius: 10px; }
+    .btn.play { background: var(--accent); border-color: transparent; color: #fff8f2; }
+    .btn.play.pause { background: transparent; color: var(--ink); border-color: var(--stroke); }
+    .flow-wrap { min-width: 220px; flex: 1; }
+    .flow-wrap .row { margin-bottom: 4px; }
+    .season { display: flex; gap: 4px; }
+    .season-btn { padding: 9px 12px; border-radius: 10px; }
+    .hint {
+      position: absolute; right: 16px; bottom: 88px;
+      font-size: 11px; color: var(--muted); letter-spacing: 0.04em;
+      background: var(--panel); border: 1px solid var(--stroke);
+      padding: 8px 10px; border-radius: 10px; backdrop-filter: blur(12px);
+    }
+    .load {
+      position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
+      background: #0e1110; transition: opacity 0.5s ease;
+    }
+    .load.hide { opacity: 0; pointer-events: none; }
+    .load span { letter-spacing: 0.2em; text-transform: uppercase; font-size: 12px; color: var(--muted); }
+    @media (max-width: 900px) {
+      .topbar { flex-direction: column; }
+      .tabs { justify-content: flex-start; }
+      .era-wrap { top: auto; bottom: 86px; left: 12px; right: 12px; transform: none; overflow: auto; }
+      .panel { top: auto; bottom: 148px; width: calc(100% - 24px); max-height: 34vh; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="c"></canvas>
+    <div class="vignette"></div>
+    <div class="hud">
+      <div class="topbar">
+        <div class="brand">
+          <h1>River Crossing</h1>
+          <p>One place · five eras</p>
+        </div>
+        <nav class="tabs" id="tabs"></nav>
+      </div>
+      <div class="era-wrap" id="eras"></div>
+      <aside class="panel">
+        <h2>Live parameters</h2>
+        <div class="control">
+          <div class="row"><label>River Width</label><span class="val" id="v-width">58 m</span></div>
+          <input id="p-width" type="range" min="30" max="80" step="1" value="58" />
+        </div>
+        <div class="control">
+          <div class="row"><label>Flow Rate</label><span class="val" id="v-flow">90 m³/s</span></div>
+          <input id="p-flow" type="range" min="10" max="400" step="5" value="90" />
+        </div>
+        <div class="control">
+          <div class="row"><label>Water Quality</label><span class="val" id="v-quality">88</span></div>
+          <input id="p-quality" type="range" min="0" max="100" step="1" value="88" />
+        </div>
+        <div class="control">
+          <div class="row"><label>Engineered %</label><span class="val" id="v-eng">0%</span></div>
+          <input id="p-eng" type="range" min="0" max="100" step="1" value="0" />
+        </div>
+        <div class="control">
+          <div class="row"><label>Boat Traffic</label><span class="val" id="v-boats">0 /h</span></div>
+          <input id="p-boats" type="range" min="0" max="40" step="1" value="0" />
+        </div>
+        <div class="story">
+          <span class="badge" id="era-year">c. 800</span>
+          <b id="era-title">Untamed floodplain</b>
+          <div id="era-story">An open floodplain. Seasonal floods shape the banks. People fish the shallows; deer drink at dusk. No permanent crossing yet.</div>
+        </div>
+      </aside>
+      <div class="bottom">
+        <div class="dock">
+          <button class="btn play" id="btn-play">Play tour</button>
+          <button class="btn" id="btn-reset">Reset</button>
+        </div>
+        <div class="dock flow-wrap">
+          <div style="width:100%">
+            <div class="row"><label>River Flow</label><span class="val" id="v-rflow">62%</span></div>
+            <input id="p-rflow" type="range" min="0" max="100" step="1" value="62" />
+          </div>
+        </div>
+        <div class="dock season" id="season">
+          <button class="season-btn on" data-s="clear">Clear</button>
+          <button class="season-btn" data-s="summer">Summer</button>
+        </div>
+      </div>
+      <div class="hint">Drag to orbit · scroll to zoom · keys 1–5 eras · Space tour</div>
+    </div>
+    <div class="load" id="load"><span>Preparing the river…</span></div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  const BANK = 220;
+  const RLEN = 300;
+  const VIEWS = {
+    OVERVIEW:   { pos: [56, 34, 72],   target: [0, 2, 2] },
+    RIVER:      { pos: [4, 12, 92],    target: [0, 0.5, -8] },
+    CROSSING:   { pos: [36, 14, 28],   target: [0, 3, 0] },
+    WATERFRONT: { pos: [-42, 11, 22],  target: [-16, 2, 6] },
+    INDUSTRY:   { pos: [52, 18, -8],   target: [22, 5, -10] },
+    ECOLOGY:    { pos: [-36, 14, -38], target: [-16, 2, -12] },
+    BOAT:       { pos: [14, 6, 34],    target: [0, 0.4, 6] }
+  };
+  const VIEW_ORDER = ['RIVER','CROSSING','WATERFRONT','INDUSTRY','ECOLOGY','OVERVIEW','BOAT'];
+  const ERAS = [
+    {
+      id: 'wild', name: 'WILD', year: 'c. 800', title: 'Untamed floodplain',
+      story: 'An open floodplain. Seasonal floods shape the banks. People fish the shallows; deer drink at dusk. No permanent crossing yet.',
+      params: { riverWidth: 58, flowRate: 90, waterQuality: 88, engineered: 0, boatTraffic: 0 },
+      bridge: 'log',
+      sky: 0xb9d0e0, fog: 0xc4d2c2, grass: 0x3e5c2c, dirt: 0x6b5440,
+      waterDeep: 0x14545c, waterShallow: 0x3d907c, sun: 0xffe4c4
+    },
+    {
+      id: 'trade', name: 'TRADE', year: 'c. 1420', title: 'Ferry, timber, quay',
+      story: 'Merchants stake a wooden span. A ferry still works the deep channel. Timber halls and a quay grow on the south bank.',
+      params: { riverWidth: 50, flowRate: 110, waterQuality: 68, engineered: 18, boatTraffic: 10 },
+      bridge: 'wood',
+      sky: 0xc9d5e0, fog: 0xd3ccb8, grass: 0x566c3a, dirt: 0x725945,
+      waterDeep: 0x1c5852, waterShallow: 0x4c8d74, sun: 0xffd9a8
+    },
+    {
+      id: 'industrial', name: 'INDUSTRIAL', year: '1892', title: 'Iron, coal, smoke',
+      story: 'Coal and iron rewrite the skyline. A truss railway leaps the river. Chimneys stain the water; barges shoulder the current.',
+      params: { riverWidth: 44, flowRate: 180, waterQuality: 22, engineered: 78, boatTraffic: 16 },
+      bridge: 'rail',
+      sky: 0x9ba5a9, fog: 0xb2aca2, grass: 0x4a5340, dirt: 0x4e443b,
+      waterDeep: 0x2c3328, waterShallow: 0x4e5b3f, sun: 0xe8d2b0
+    },
+    {
+      id: 'present', name: 'PRESENT', year: '2026', title: 'Managed waterfront',
+      story: 'A concrete crossing carries daily traffic. Towers face a paved promenade. The river is narrowed, watched, and used.',
+      params: { riverWidth: 40, flowRate: 140, waterQuality: 52, engineered: 88, boatTraffic: 7 },
+      bridge: 'modern',
+      sky: 0x9ec5df, fog: 0xc6d5de, grass: 0x4e6b43, dirt: 0x6c6761,
+      waterDeep: 0x185062, waterShallow: 0x3e808d, sun: 0xfff1dc
+    },
+    {
+      id: 'restored', name: 'RESTORED', year: '2050', title: 'Nature, returned',
+      story: 'Industry recedes. Wetlands and parks reclaim the edge. A light bridge serves walkers; the water runs clearer again.',
+      params: { riverWidth: 54, flowRate: 100, waterQuality: 92, engineered: 32, boatTraffic: 4 },
+      bridge: 'green',
+      sky: 0xb6d7e5, fog: 0xd0e4d7, grass: 0x507641, dirt: 0x6b5b45,
+      waterDeep: 0x12626c, waterShallow: 0x44a292, sun: 0xffe8c4
+    }
+  ];
+
+  const state = {
+    era: 0, view: 'OVERVIEW', season: 'clear', playing: false, tourT: 0,
+    riverWidth: 58, flowRate: 90, waterQuality: 88, engineered: 0, boatTraffic: 0, riverFlow: 62,
+    display: {
+      riverWidth: 58, flowRate: 90, waterQuality: 88, engineered: 0,
+      grass: new THREE.Color(), sky: new THREE.Color(), fog: new THREE.Color(),
+      sun: new THREE.Color(), deep: new THREE.Color(), shallow: new THREE.Color(), dirt: new THREE.Color()
+    },
+    camTween: 1.8,
+    camFrom: new THREE.Vector3(56, 34, 72),
+    camTo: new THREE.Vector3(56, 34, 72),
+    lookFrom: new THREE.Vector3(0, 2, 2),
+    lookTo: new THREE.Vector3(0, 2, 2),
+    fade: 1, rebuildAt: -1, pendingEra: 0
+  };
+
+  const canvas = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.98;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xb9d0e0);
+  scene.fog = new THREE.FogExp2(0xc8d6c9, 0.0042);
+
+  const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.3, 700);
+  camera.position.set(56, 34, 72);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.065;
+  controls.target.set(0, 2, 2);
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.minDistance = 10;
+  controls.maxDistance = 180;
+  controls.addEventListener('start', () => { state.camTween = 0; });
+
+  const hemi = new THREE.HemisphereLight(0xd4e8f4, 0x3d4a32, 0.78);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffe4c4, 1.12);
+  sun.position.set(40, 70, 24);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 90, bottom: -90, near: 8, far: 220 });
+  sun.shadow.bias = -0.0003;
+  scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+
+  const GEO = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    sph: new THREE.SphereGeometry(0.5, 8, 6),
+    cone: new THREE.ConeGeometry(0.5, 1, 7),
+    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
+    cone6: new THREE.ConeGeometry(0.5, 1, 6),
+    water: new THREE.PlaneGeometry(80, RLEN, 24, 48)
+  };
+
+  const mats = new Map();
+  function M(color, extra = {}) {
+    const key = color + '|' + JSON.stringify(extra);
+    if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra }));
+    return mats.get(key);
+  }
+  function add(parent, geo, mat, p, s, r, cast = true) {
+    const m = new THREE.Mesh(geo, mat);
+    if (p) m.position.set(p[0], p[1], p[2]);
+    if (s) m.scale.set(s[0], s[1], s[2]);
+    if (r) m.rotation.set(r[0], r[1], r[2]);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const world = new THREE.Group();
+  scene.add(world);
+
+  const bankMatL = new THREE.MeshLambertMaterial({ color: 0x4f6c39, flatShading: true });
+  const bankMatR = new THREE.MeshLambertMaterial({ color: 0x4f6c39, flatShading: true });
+  const dirtMat = new THREE.MeshLambertMaterial({ color: 0x6b5440, flatShading: true });
+  const bedMat = new THREE.MeshLambertMaterial({ color: 0x5a4636, flatShading: true });
+  const hillMat = new THREE.MeshLambertMaterial({ color: 0x5a7346, flatShading: true });
+
+  const surround = add(world, GEO.box, bankMatL, [0, -2.2, 0], [900, 0.4, 900], null, false);
+  const bankL = add(world, GEO.box, bankMatL, [0, -1.05, 0], [BANK, 2.1, 620], null, false);
+  const bankR = add(world, GEO.box, bankMatR, [0, -1.05, 0], [BANK, 2.1, 620], null, false);
+  const cliffL = add(world, GEO.box, dirtMat, [0, -0.55, 0], [1.4, 1.4, RLEN], null, false);
+  const cliffR = add(world, GEO.box, dirtMat, [0, -0.55, 0], [1.4, 1.4, RLEN], null, false);
+  const riverbed = add(world, GEO.box, bedMat, [0, -1.35, 0], [60, 0.7, RLEN], null, false);
+
+  const waterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uFlow: { value: 0.55 },
+      uQuality: { value: 0.88 },
+      uDeep: { value: new THREE.Color(0x14545c) },
+      uShallow: { value: new THREE.Color(0x3d907c) },
+      uFog: { value: new THREE.Color(0xc8d6c9) },
+      uFogD: { value: 0.0042 }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vFog;
+      varying float vWave;
+      uniform float uTime;
+      uniform float uFlow;
+      uniform float uFogD;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float w = sin(p.y * 0.07 + uTime * (0.5 + uFlow * 1.6)) * 0.05
+                + sin(p.x * 0.18 + p.y * 0.04 + uTime * 0.45) * 0.025;
+        p.z += w;
+        vWave = w;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vFog = 1.0 - exp(-length(mv.xyz) * uFogD);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying float vFog;
+      varying float vWave;
+      uniform float uTime;
+      uniform float uFlow;
+      uniform float uQuality;
+      uniform vec3 uDeep;
+      uniform vec3 uShallow;
+      uniform vec3 uFog;
+      void main() {
+        float ripple = sin((vUv.y * 18.0 - uTime * (0.22 + uFlow * 0.9)) + sin(vUv.x * 12.0 + uTime * 0.3) * 0.8);
+        float foam = smoothstep(0.72, 1.0, ripple) * (0.04 + uFlow * 0.10);
+        float edge = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
+        vec3 dirtyD = vec3(0.16, 0.14, 0.08);
+        vec3 dirtyS = vec3(0.27, 0.23, 0.12);
+        vec3 deep = mix(dirtyD, uDeep, uQuality);
+        vec3 shallow = mix(dirtyS, uShallow, uQuality);
+        vec3 col = mix(deep, shallow, 0.38 + vWave * 3.2 + (1.0 - edge) * 0.2);
+        col += foam * mix(vec3(0.38, 0.34, 0.22), vec3(0.72, 0.86, 0.84), uQuality);
+        col = mix(col, mix(vec3(0.32, 0.28, 0.16), vec3(0.62, 0.78, 0.74), uQuality), (1.0 - edge) * 0.4);
+        col = mix(col, uFog, clamp(vFog * 0.85, 0.0, 1.0));
+        gl_FragColor = vec4(col, 0.97);
+      }
+    `,
+    transparent: true,
+    depthWrite: false
+  });
+  const water = new THREE.Mesh(GEO.water, waterMat);
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = -0.22;
+  water.renderOrder = 2;
+  world.add(water);
+
+  const walls = new THREE.Group();
+  world.add(walls);
+  const wallL = add(walls, GEO.box, M(0x8d8982), [0, 0.55, 0], [0.7, 1.2, RLEN - 20], null, false);
+  const wallR = add(walls, GEO.box, M(0x8d8982), [0, 0.55, 0], [0.7, 1.2, RLEN - 20], null, false);
+
+  const hills = new THREE.Group();
+  world.add(hills);
+  const hr = rng(42);
+  for (let i = 0; i < 10; i++) {
+    const s = 28 + hr() * 40;
+    add(hills, GEO.sph, hillMat, [(hr() > 0.5 ? 1 : -1) * (90 + hr() * 80), -8, -80 + hr() * 200], [s, s * 0.45, s], null, false);
+  }
+
+  const eraRoot = new THREE.Group();
+  world.add(eraRoot);
+  const movers = new THREE.Group();
+  world.add(movers);
+
+  const boats = [];
+  const cars = [];
+  const smokes = [];
+  const birds = [];
+  const chimneys = [];
+  let train = null;
+  let ferry = null;
+
+  function bx(side, inland, w) { return side * (w * 0.5 + inland); }
+  function anchor(obj, side, inland, y, z) {
+    obj.userData.anchor = { side, inland, y, z };
+    return obj;
+  }
+
+  function tree(kind, s = 1) {
+    const g = new THREE.Group();
+    if (kind === 'pine') {
+      add(g, GEO.cyl, M(0x5a3d28), [0, 1.15 * s, 0], [0.38 * s, 2.3 * s, 0.38 * s]);
+      add(g, GEO.cone6, M(0x2d5932), [0, 2.8 * s, 0], [2.6 * s, 2.6 * s, 2.6 * s]);
+      add(g, GEO.cone6, M(0x3a6c38), [0, 4.0 * s, 0], [1.8 * s, 2.0 * s, 1.8 * s]);
+    } else if (kind === 'birch') {
+      add(g, GEO.cyl, M(0xddd6c8), [0, 1.6 * s, 0], [0.28 * s, 3.2 * s, 0.28 * s]);
+      add(g, GEO.sph, M(0x6f9c54), [0, 3.6 * s, 0], [2.6 * s, 2.2 * s, 2.6 * s]);
+    } else {
+      add(g, GEO.cyl, M(0x5c4028), [0, 1.5 * s, 0], [0.42 * s, 3.0 * s, 0.42 * s]);
+      add(g, GEO.sph, M(0x4c7a3a), [0, 3.8 * s, 0], [3.4 * s, 2.6 * s, 3.4 * s]);
+    }
+    return g;
+  }
+  function rock(s = 1) {
+    const g = new THREE.Group();
+    add(g, GEO.sph, M(0x7b7469), [0, 0.4 * s, 0], [1.6 * s, 0.85 * s, 1.25 * s]);
+    return g;
+  }
+  function reeds() {
+    const g = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      add(g, GEO.box, M(0x5c7c3c), [(i - 2.5) * 0.28, 0.55, (i % 2) * 0.18], [0.09, 1.1 + (i % 3) * 0.2, 0.09]);
+    }
+    return g;
+  }
+  function person(col = 0x8b5a3c) {
+    const g = new THREE.Group();
+    add(g, GEO.cyl, M(col), [0, 0.85, 0], [0.34, 1.05, 0.26]);
+    add(g, GEO.sph, M(0xe6c2a0), [0, 1.52, 0], [0.32, 0.32, 0.32]);
+    return g;
+  }
+  function deer() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x8a6238), [0, 0.85, 0], [0.5, 0.45, 1.15]);
+    add(g, GEO.box, M(0x8a6238), [0, 1.12, 0.62], [0.32, 0.32, 0.45]);
+    [[-0.16, 0.34], [0.16, 0.34], [-0.16, -0.34], [0.16, -0.34]].forEach(([x, z]) => {
+      add(g, GEO.box, M(0x6a4a2a), [x, 0.34, z], [0.11, 0.68, 0.11]);
+    });
+    return g;
+  }
+  function cottage() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x8b6848), [0, 1.7, 0], [5.2, 3.4, 4.2]);
+    add(g, GEO.cone, M(0x6b3b2a), [0, 4.2, 0], [6.6, 2.4, 6.6]);
+    add(g, GEO.box, M(0x3a2a1c), [0, 0.85, 2.15], [0.9, 1.7, 0.14]);
+    add(g, GEO.cyl, M(0x5a4030), [1.6, 4.4, 0.6], [0.4, 1.4, 0.4]);
+    return g;
+  }
+  function stall() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0xc45c48), [0, 1.85, 0], [2.6, 0.14, 2.1]);
+    [[-1, -0.85], [1, -0.85], [-1, 0.85], [1, 0.85]].forEach(([x, z]) => {
+      add(g, GEO.cyl, M(0x5a3d28), [x, 0.9, z], [0.12, 1.8, 0.12]);
+    });
+    add(g, GEO.box, M(0xb8894a), [0, 0.65, 0], [1.9, 0.55, 1.4]);
+    return g;
+  }
+  function factory() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x8a4a38), [0, 4.0, 0], [10, 8, 7.2]);
+    add(g, GEO.box, M(0x6e3c2e), [3.6, 6.8, 0], [4, 5.4, 5]);
+    const ch = add(g, GEO.cyl, M(0x4a403c), [-2.4, 10.2, 1.4], [1.35, 5.0, 1.35]);
+    ch.userData.chimney = true;
+    add(g, GEO.box, M(0x2a2420), [0, 2.4, 3.65], [1.4, 2.6, 0.14]);
+    add(g, GEO.box, M(0x3a3028), [-3.2, 5.2, 3.62], [2.2, 1.4, 0.1]);
+    add(g, GEO.box, M(0x3a3028), [2.4, 5.2, 3.62], [2.2, 1.4, 0.1]);
+    return g;
+  }
+  function warehouse() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x6a6258), [0, 2.7, 0], [12, 5.4, 6]);
+    add(g, GEO.box, M(0x4a463e), [0, 5.5, 0], [12.3, 0.35, 6.3]);
+    add(g, GEO.box, M(0x2e2a26), [0, 1.6, 3.05], [2.2, 2.4, 0.12]);
+    return g;
+  }
+  function tower(glass = 0x6a8ea0) {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0xd4cec4), [0, 0.4, 0], [6.4, 0.8, 6.4]);
+    add(g, GEO.box, M(glass), [0, 9.2, 0], [5.6, 17.6, 5.6]);
+    add(g, GEO.box, M(0xe8e2d6), [0, 18.3, 0], [5.9, 0.55, 5.9]);
+    return g;
+  }
+  function apt() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0xc9b9a4), [0, 6.0, 0], [7.2, 12, 5.2]);
+    add(g, GEO.box, M(0x5a7080), [0.1, 6.2, 2.64], [6.0, 8.8, 0.1]);
+    return g;
+  }
+  function lamp() {
+    const g = new THREE.Group();
+    add(g, GEO.cyl, M(0x33332f), [0, 1.8, 0], [0.13, 3.6, 0.13]);
+    add(g, GEO.sph, M(0xf0e0b0), [0, 3.7, 0], [0.45, 0.38, 0.45], null, false);
+    return g;
+  }
+  function bench() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x6a4a30), [0, 0.5, 0], [1.8, 0.12, 0.5]);
+    add(g, GEO.box, M(0x6a4a30), [0, 0.78, -0.2], [1.8, 0.45, 0.1]);
+    return g;
+  }
+  function crate() {
+    return add(new THREE.Group(), GEO.box, M(0x8a6238), [0, 0.45, 0], [0.9, 0.9, 0.9]);
+  }
+  function makeBoat(kind) {
+    const g = new THREE.Group();
+    if (kind === 'barge') {
+      add(g, GEO.box, M(0x4a4036), [0, 0.4, 0], [2.0, 0.55, 5.4]);
+      add(g, GEO.box, M(0x6a3a28), [0, 0.95, -0.7], [1.5, 0.7, 1.9]);
+    } else if (kind === 'kayak') {
+      add(g, GEO.box, M(0xc45c48), [0, 0.22, 0], [0.72, 0.22, 3.1]);
+      add(g, GEO.sph, M(0x4a6a50), [0, 0.48, 0.15], [0.28, 0.28, 0.28]);
+    } else if (kind === 'ferry') {
+      add(g, GEO.box, M(0x8a6a48), [0, 0.45, 0], [2.8, 0.55, 4.8]);
+      add(g, GEO.box, M(0xd8c8a8), [0, 1.15, 0], [1.8, 0.9, 2.4]);
+    } else {
+      add(g, GEO.box, M(0x6b4a2e), [0, 0.32, 0], [1.25, 0.4, 3.2]);
+      add(g, GEO.cone, M(0xd0c4a8), [0, 1.3, -0.15], [0.1, 1.8, 0.1]);
+    }
+    return g;
+  }
+  function makeCar(col) {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(col), [0, 0.32, 0], [1.9, 0.4, 0.95]);
+    add(g, GEO.box, M(0x89a8b8), [0.08, 0.6, 0], [1.0, 0.32, 0.86]);
+    return g;
+  }
+  function makeTrain() {
+    const g = new THREE.Group();
+    add(g, GEO.box, M(0x3a3a3c), [0, 0.8, 0], [10, 1.35, 1.7]);
+    add(g, GEO.box, M(0x8a2a1e), [-4.1, 1.3, 0], [2.8, 1.25, 1.75]);
+    add(g, GEO.cyl, M(0x2a2a2a), [2.8, 1.9, 0], [0.4, 0.8, 0.4]);
+    return g;
+  }
+
+  function buildBridge(type, width) {
+    const g = new THREE.Group();
+    const span = width + 10;
+    if (type === 'log') {
+      add(g, GEO.cyl, M(0x5a3d28), [0, 0.55, 0], [0.7, span * 0.72, 0.7], [0, 0, Math.PI / 2]);
+      add(g, GEO.cyl, M(0x4a3020), [6, 0.4, 1.1], [0.5, 7, 0.5], [0, 0.35, Math.PI / 2]);
+    } else if (type === 'wood') {
+      add(g, GEO.box, M(0x7a5533), [0, 2.35, 0], [span, 0.32, 4.6]);
+      add(g, GEO.box, M(0x5a3d28), [0, 2.75, 2.15], [span, 0.6, 0.14]);
+      add(g, GEO.box, M(0x5a3d28), [0, 2.75, -2.15], [span, 0.6, 0.14]);
+      for (let i = -4; i <= 4; i++) {
+        add(g, GEO.cyl, M(0x4a3424), [i * (span / 9), 1.15, 1.7], [0.32, 2.3, 0.32]);
+        add(g, GEO.cyl, M(0x4a3424), [i * (span / 9), 1.15, -1.7], [0.32, 2.3, 0.32]);
+      }
+    } else if (type === 'rail') {
+      add(g, GEO.box, M(0x4a4a4c), [0, 3.25, 0], [span, 0.42, 5.8]);
+      add(g, GEO.box, M(0x2a2a2c), [0, 3.52, 0.75], [span, 0.08, 0.14]);
+      add(g, GEO.box, M(0x2a2a2c), [0, 3.52, -0.75], [span, 0.08, 0.14]);
+      for (let i = -5; i <= 5; i++) {
+        const x = i * (span / 11);
+        add(g, GEO.box, M(0x6a3a28), [x, 1.6, 0], [0.38, 3.2, 5.2]);
+        add(g, GEO.box, M(0x8c8c8a), [x, 5.0, 2.3], [0.16, 3.1, 0.16]);
+        add(g, GEO.box, M(0x8c8c8a), [x, 5.0, -2.3], [0.16, 3.1, 0.16]);
+        add(g, GEO.box, M(0x8c8c8a), [x, 6.5, 0], [0.16, 0.16, 4.7]);
+        if (i < 5) add(g, GEO.box, M(0x8c8c8a), [x + span / 22, 5.6, 2.3], [span / 11, 0.12, 0.12], [0, 0, 0.7]);
+      }
+    } else if (type === 'modern') {
+      add(g, GEO.box, M(0x8e8c88), [0, 3.55, 0], [span, 0.72, 8.6]);
+      add(g, GEO.box, M(0x3a3a38), [0, 3.94, 0], [span, 0.05, 0.2]);
+      add(g, GEO.box, M(0xd0cec6), [0, 4.0, 3.95], [span, 0.58, 0.18]);
+      add(g, GEO.box, M(0xd0cec6), [0, 4.0, -3.95], [span, 0.58, 0.18]);
+      add(g, GEO.box, M(0xb8b4ac), [-span * 0.16, 10.0, 0], [1.5, 13, 1.5]);
+      add(g, GEO.box, M(0xb8b4ac), [span * 0.16, 10.0, 0], [1.5, 13, 1.5]);
+      for (let i = -7; i <= 7; i++) {
+        if (Math.abs(i) < 2) continue;
+        const x = i * (span / 16);
+        const side = x < 0 ? -span * 0.16 : span * 0.16;
+        const len = Math.hypot(x - side, 9.2);
+        const cab = add(g, GEO.cyl, M(0xcfcac0), [(x + side) * 0.5, 9.0, 0], [0.07, len, 0.07]);
+        cab.rotation.z = Math.atan2(9.2, x - side) - Math.PI / 2;
+      }
+    } else if (type === 'green') {
+      add(g, GEO.box, M(0x9a8a72), [0, 2.7, 0], [span, 0.34, 5.6]);
+      add(g, GEO.box, M(0x6a8a52), [0, 2.94, 1.95], [span * 0.88, 0.24, 0.8]);
+      add(g, GEO.box, M(0x6a8a52), [0, 2.94, -1.95], [span * 0.88, 0.24, 0.8]);
+      add(g, GEO.box, M(0xd8d0c0), [0, 3.15, 2.65], [span, 0.48, 0.1]);
+      add(g, GEO.box, M(0xd8d0c0), [0, 3.15, -2.65], [span, 0.48, 0.1]);
+      for (let i = -4; i <= 4; i++) add(g, GEO.cone6, M(0x3d6b38), [i * (span / 9), 3.5, 1.95], [0.85, 1.0, 0.85]);
+    }
+    return g;
+  }
+
+  function clearGroup(g) {
+    while (g.children.length) g.remove(g.children[0]);
+  }
+  function place(obj, side, inland, z, y = 0) {
+    eraRoot.add(anchor(obj, side, inland, y, z));
+  }
+  function scatterTrees(rand, n, kinds, z0, z1, a0, a1) {
+    for (let i = 0; i < n; i++) {
+      const sd = rand() > 0.5 ? 1 : -1;
+      const inland = a0 + rand() * (a1 - a0);
+      const z = z0 + rand() * (z1 - z0);
+      if (Math.abs(z) < 10 && inland < 12) continue;
+      const t = tree(kinds[Math.floor(rand() * kinds.length)], 0.85 + rand() * 0.7);
+      t.rotation.y = rand() * Math.PI;
+      place(t, sd, inland, z);
+    }
+  }
+  function spawnBirds(n) {
+    for (let i = 0; i < n; i++) {
+      const b = new THREE.Mesh(GEO.box, M(0x2a2a28));
+      b.scale.set(0.55, 0.07, 0.22);
+      movers.add(b);
+      birds.push({ mesh: b, r: 16 + Math.random() * 28, h: 9 + Math.random() * 8, s: 0.35 + Math.random() * 0.5, o: Math.random() * 6.28 });
+    }
+  }
+
+  function buildEra(index) {
+    clearGroup(eraRoot);
+    clearGroup(movers);
+    boats.length = 0; cars.length = 0; smokes.length = 0; birds.length = 0; chimneys.length = 0;
+    train = null; ferry = null;
+    const era = ERAS[index];
+    const rand = rng(1400 + index * 131);
+    const w = state.display.riverWidth;
+    eraRoot.add(buildBridge(era.bridge, w));
+
+    if (index === 0) {
+      scatterTrees(rand, 90, ['pine', 'oak', 'birch'], -120, 120, 5, 70);
+      for (let i = 0; i < 16; i++) place(rock(0.8 + rand() * 0.8), rand() > 0.5 ? 1 : -1, 2 + rand() * 12, -90 + rand() * 180);
+      for (let i = 0; i < 34; i++) place(reeds(), rand() > 0.5 ? 1 : -1, 0.6 + rand() * 2.4, -120 + rand() * 240);
+      for (let i = 0; i < 6; i++) place(deer(), rand() > 0.4 ? -1 : 1, 7 + rand() * 18, -50 + rand() * 100);
+      for (let i = 0; i < 7; i++) place(person(0x6a4a32), -1, 3 + rand() * 9, -18 + rand() * 48);
+      spawnBirds(9);
+    }
+
+    if (index === 1) {
+      scatterTrees(rand, 34, ['oak', 'birch'], -120, 120, 14, 62);
+      place(cottage(), -1, 15, 20);
+      place(cottage(), -1, 20, 32);
+      place(cottage(), -1, 17, -18);
+      place(cottage(), -1, 22, -30);
+      place(cottage(), 1, 18, -24);
+      place(cottage(), 1, 16, 26);
+      place(stall(), -1, 8, 8);
+      place(stall(), -1, 8.5, 13);
+      place(stall(), -1, 9, 4);
+      const dock = new THREE.Group();
+      add(dock, GEO.box, M(0x6b4a30), [0, 0.22, 0], [7, 0.22, 10]);
+      add(dock, GEO.box, M(0x5a3d28), [2.8, 0.15, 0], [0.25, 0.7, 10]);
+      place(dock, -1, 0.8, 24);
+      for (let i = 0; i < 5; i++) place(crate(), -1, 5 + rand() * 4, 20 + rand() * 8);
+      for (let i = 0; i < 10; i++) place(person(0x8a4a32), -1, 6 + rand() * 14, -12 + rand() * 46);
+      const path = add(eraRoot, GEO.box, M(0x7a6248), [0, 0.04, 10], [22, 0.08, 3.4], null, false);
+      anchor(path, -1, 11, 0.04, 10);
+      ferry = makeBoat('ferry');
+      movers.add(ferry);
+      spawnBirds(4);
+    }
+
+    if (index === 2) {
+      scatterTrees(rand, 10, ['oak'], -120, 120, 32, 72);
+      const f1 = factory(); place(f1, 1, 18, -20);
+      const f2 = factory(); place(f2, 1, 20, -38);
+      place(warehouse(), 1, 16, 10);
+      place(warehouse(), 1, 17, 26);
+      place(warehouse(), -1, 18, -30);
+      place(warehouse(), -1, 16, 22);
+      const crane = new THREE.Group();
+      add(crane, GEO.box, M(0xc45c48), [0, 7, 0], [0.7, 14, 0.7]);
+      add(crane, GEO.box, M(0xc45c48), [5, 13.6, 0], [11, 0.4, 0.4]);
+      add(crane, GEO.box, M(0x3a3a3a), [10, 12.2, 0], [0.3, 2.4, 0.3]);
+      place(crane, 1, 9, 2);
+      const tracks = add(eraRoot, GEO.box, M(0x3a3a3a), [0, 0.06, -4], [110, 0.1, 2.4], null, false);
+      anchor(tracks, 1, 7, 0.06, -4);
+      for (let i = 0; i < 6; i++) place(rock(1.4), 1, 6 + rand() * 8, 34 + rand() * 22);
+      chimneys.push({ side: 1, inland: 18, y: 12.6, z: -18.6 });
+      chimneys.push({ side: 1, inland: 20, y: 12.6, z: -36.6 });
+      chimneys.forEach((c) => {
+        for (let i = 0; i < 9; i++) {
+          const p = new THREE.Mesh(GEO.sph, new THREE.MeshLambertMaterial({ color: 0x5a5a58, transparent: true, opacity: 0.3, flatShading: true }));
+          movers.add(p);
+          smokes.push({ mesh: p, phase: Math.random() * 6.28, ch: c });
+        }
+      });
+      train = makeTrain();
+      movers.add(train);
+      spawnBirds(2);
+    }
+
+    if (index === 3) {
+      scatterTrees(rand, 16, ['oak', 'birch'], -120, 120, 20, 60);
+      place(tower(0x6a8ea0), -1, 18, 18);
+      place(tower(0x7a90a0), -1, 24, 32);
+      place(apt(), -1, 17, -10);
+      place(apt(), -1, 22, -24);
+      place(tower(0x8aa0aa), 1, 22, -18);
+      place(apt(), 1, 17, 20);
+      place(apt(), 1, 21, 34);
+      const road = add(eraRoot, GEO.box, M(0x3f3f42), [0, 0.05, 0], [28, 0.1, 10], null, false);
+      anchor(road, -1, 9, 0.05, 0);
+      const prom = add(eraRoot, GEO.box, M(0xb8b2a6), [0, 0.05, 16], [24, 0.08, 4.4], null, false);
+      anchor(prom, -1, 5, 0.05, 16);
+      for (let i = -4; i <= 4; i++) place(lamp(), -1, 4.4, i * 9);
+      for (let i = 0; i < 5; i++) place(bench(), -1, 5.8, 10 + i * 5);
+      for (let i = 0; i < 6; i++) place(person(0x4a5560), -1, 6 + rand() * 8, 8 + rand() * 26);
+      const cols = [0xc45c48, 0x2a3a4a, 0xd8d4cc, 0x3d6b8a, 0xc9a24a, 0x2f4a3a];
+      for (let i = 0; i < 8; i++) {
+        const car = makeCar(cols[i % cols.length]);
+        movers.add(car);
+        cars.push({ mesh: car, t: i / 8, dir: i % 2 ? 1 : -1, lane: i % 2 ? 1.5 : -1.5 });
+      }
+      spawnBirds(3);
+    }
+
+    if (index === 4) {
+      scatterTrees(rand, 70, ['oak', 'birch', 'pine'], -120, 120, 6, 64);
+      place(apt(), -1, 24, 22);
+      const hall = warehouse();
+      hall.scale.set(0.85, 0.72, 0.85);
+      place(hall, 1, 22, -22);
+      for (let i = 0; i < 40; i++) place(reeds(), rand() > 0.5 ? 1 : -1, 0.5 + rand() * 3.8, -120 + rand() * 240);
+      const lawn = add(eraRoot, GEO.box, M(0x5a8a48), [0, 0.04, 16], [18, 0.07, 20], null, false);
+      anchor(lawn, -1, 11, 0.04, 16);
+      const walk = add(eraRoot, GEO.box, M(0xcfc4ae), [0, 0.06, 16], [2.4, 0.06, 24], null, false);
+      anchor(walk, -1, 6.5, 0.06, 16);
+      for (let i = 0; i < 6; i++) place(bench(), -1, 7.4, 4 + i * 6);
+      for (let i = 0; i < 7; i++) place(person(0x4a6a50), -1, 6 + rand() * 12, 2 + rand() * 32);
+      spawnBirds(8);
+    }
+
+    layoutAnchors();
+    syncBoats();
+  }
+
+  function layoutAnchors() {
+    const w = state.display.riverWidth;
+    eraRoot.traverse((o) => {
+      const a = o.userData.anchor;
+      if (a) o.position.set(bx(a.side, a.inland, w), a.y, a.z);
+    });
+    bankL.position.x = -w * 0.5 - BANK * 0.5;
+    bankR.position.x = w * 0.5 + BANK * 0.5;
+    cliffL.position.x = -w * 0.5 - 0.2;
+    cliffR.position.x = w * 0.5 + 0.2;
+    riverbed.scale.x = w + 1.6;
+    water.scale.set(w / 80, 1, 1);
+    const wallShow = Math.max(0, (state.display.engineered - 10) / 90);
+    walls.visible = wallShow > 0.04;
+    walls.scale.y = 0.3 + wallShow;
+    wallL.position.x = -w * 0.5 + 0.15;
+    wallR.position.x = w * 0.5 - 0.15;
+    const gray = state.display.engineered / 100;
+    dirtMat.color.copy(state.display.dirt).lerp(new THREE.Color(0x7a7874), gray * 0.55);
+  }
+
+  function syncBoats() {
+    const want = Math.round(state.boatTraffic / 3.6);
+    const kinds = ERAS[state.era].id === 'industrial' ? ['barge', 'barge', 'sail']
+      : ERAS[state.era].id === 'restored' ? ['kayak', 'sail']
+      : ERAS[state.era].id === 'wild' ? ['kayak']
+      : ['sail', 'sail', 'ferry'];
+    while (boats.length < want) {
+      const mesh = makeBoat(kinds[boats.length % kinds.length]);
+      movers.add(mesh);
+      boats.push({
+        mesh,
+        z: -130 + Math.random() * 260,
+        lane: (Math.random() - 0.5) * Math.max(8, state.display.riverWidth * 0.4),
+        speed: 3.2 + Math.random() * 5,
+        dir: Math.random() > 0.5 ? 1 : -1
+      });
+    }
+    while (boats.length > want) movers.remove(boats.pop().mesh);
+  }
+
+  function qualityLabel(q) {
+    if (q < 25) return `${q} · poor`;
+    if (q < 50) return `${q} · fair`;
+    if (q < 75) return `${q} · good`;
+    return `${q} · excellent`;
+  }
+  function applyEraDefaults(i) {
+    const p = ERAS[i].params;
+    Object.assign(state, p);
+    document.getElementById('p-width').value = p.riverWidth;
+    document.getElementById('p-flow').value = p.flowRate;
+    document.getElementById('p-quality').value = p.waterQuality;
+    document.getElementById('p-eng').value = p.engineered;
+    document.getElementById('p-boats').value = p.boatTraffic;
+    refreshReadouts();
+    document.getElementById('era-year').textContent = ERAS[i].year;
+    document.getElementById('era-title').textContent = ERAS[i].title;
+    document.getElementById('era-story').textContent = ERAS[i].story;
+  }
+  function refreshReadouts() {
+    document.getElementById('v-width').textContent = `${state.riverWidth} m`;
+    document.getElementById('v-flow').textContent = `${state.flowRate} m³/s`;
+    document.getElementById('v-quality').textContent = qualityLabel(state.waterQuality);
+    document.getElementById('v-eng').textContent = `${state.engineered}%`;
+    document.getElementById('v-boats').textContent = `${state.boatTraffic} /h`;
+    document.getElementById('v-rflow').textContent = `${state.riverFlow}%`;
+  }
+  function setView(name, instant) {
+    state.view = name;
+    const v = VIEWS[name];
+    state.camFrom.copy(camera.position);
+    state.lookFrom.copy(controls.target);
+    state.camTo.set(...v.pos);
+    state.lookTo.set(...v.target);
+    state.camTween = instant ? 0 : 1.2;
+    if (instant) {
+      camera.position.copy(state.camTo);
+      controls.target.copy(state.lookTo);
+    }
+    [...document.querySelectorAll('.tab')].forEach((b) => b.classList.toggle('on', b.dataset.v === name));
+  }
+  function setEra(i, fromTour) {
+    i = (i + ERAS.length) % ERAS.length;
+    if (!fromTour) { state.playing = false; syncPlayBtn(); }
+    state.pendingEra = i;
+    state.fade = 1;
+    state.rebuildAt = 0.5;
+    applyEraDefaults(i);
+    [...document.querySelectorAll('.era-btn')].forEach((b, n) => b.classList.toggle('on', n === i));
+  }
+  function syncPlayBtn() {
+    const b = document.getElementById('btn-play');
+    b.textContent = state.playing ? 'Pause' : 'Play tour';
+    b.classList.toggle('pause', state.playing);
+  }
+
+  VIEW_ORDER.forEach((name) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (name === 'OVERVIEW' ? ' on' : '');
+    b.dataset.v = name;
+    b.textContent = name;
+    b.onclick = () => setView(name);
+    document.getElementById('tabs').appendChild(b);
+  });
+  ERAS.forEach((e, i) => {
+    const b = document.createElement('button');
+    b.className = 'era-btn' + (i === 0 ? ' on' : '');
+    b.textContent = e.name;
+    b.onclick = () => setEra(i);
+    document.getElementById('eras').appendChild(b);
+  });
+  const bind = (id, key, fn) => {
+    document.getElementById(id).addEventListener('input', (ev) => {
+      state[key] = parseFloat(ev.target.value);
+      if (fn) fn();
+      refreshReadouts();
+    });
+  };
+  bind('p-width', 'riverWidth');
+  bind('p-flow', 'flowRate');
+  bind('p-quality', 'waterQuality');
+  bind('p-eng', 'engineered');
+  bind('p-boats', 'boatTraffic', syncBoats);
+  bind('p-rflow', 'riverFlow');
+  document.getElementById('btn-play').onclick = () => {
+    state.playing = !state.playing;
+    state.tourT = 0;
+    syncPlayBtn();
+  };
+  document.getElementById('btn-reset').onclick = () => {
+    state.playing = false;
+    syncPlayBtn();
+    applyEraDefaults(state.era);
+    state.riverFlow = 62;
+    document.getElementById('p-rflow').value = 62;
+    refreshReadouts();
+    setView('OVERVIEW');
+    syncBoats();
+  };
+  document.getElementById('season').onclick = (e) => {
+    const b = e.target.closest('.season-btn');
+    if (!b) return;
+    state.season = b.dataset.s;
+    [...document.querySelectorAll('.season-btn')].forEach((x) => x.classList.toggle('on', x === b));
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-play').click(); }
+    if (e.key >= '1' && e.key <= '5') setEra(+e.key - 1);
+  });
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  buildEra(0);
+  applyEraDefaults(0);
+
+  const clock = new THREE.Clock();
+  const tmpC = new THREE.Color();
+  const tmpV = new THREE.Vector3();
+  function ease(t) { return t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2; }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+    const d = state.display;
+    const k = 1 - Math.pow(0.012, dt);
+    d.riverWidth += (state.riverWidth - d.riverWidth) * k;
+    d.flowRate += (state.flowRate - d.flowRate) * k;
+    d.waterQuality += (state.waterQuality - d.waterQuality) * k;
+    d.engineered += (state.engineered - d.engineered) * k;
+
+    const era = ERAS[state.era];
+    const summer = state.season === 'summer';
+    tmpC.set(era.sky); if (summer) tmpC.offsetHSL(0.02, 0.08, 0.045);
+    d.sky.lerp(tmpC, k);
+    tmpC.set(era.fog); if (summer) tmpC.offsetHSL(0.03, 0.06, 0.03);
+    d.fog.lerp(tmpC, k);
+    tmpC.set(era.grass); if (summer) tmpC.offsetHSL(0.02, 0.14, 0.035); else tmpC.offsetHSL(0, -0.03, 0);
+    d.grass.lerp(tmpC, k);
+    tmpC.set(era.dirt); d.dirt.lerp(tmpC, k);
+    tmpC.set(era.sun); if (summer) tmpC.offsetHSL(0.04, 0.05, 0.02);
+    d.sun.lerp(tmpC, k);
+    tmpC.set(era.waterDeep); d.deep.lerp(tmpC, k);
+    tmpC.set(era.waterShallow); d.shallow.lerp(tmpC, k);
+
+    scene.background.copy(d.sky);
+    scene.fog.color.copy(d.fog);
+    bankMatL.color.copy(d.grass);
+    bankMatR.color.copy(d.grass);
+    hillMat.color.copy(d.grass).offsetHSL(0.01, -0.04, -0.05);
+    sun.color.copy(d.sun);
+    sun.intensity = summer ? 1.22 : 1.06;
+    hemi.intensity = summer ? 0.86 : 0.72;
+    waterMat.uniforms.uDeep.value.copy(d.deep);
+    waterMat.uniforms.uShallow.value.copy(d.shallow);
+    waterMat.uniforms.uQuality.value = d.waterQuality / 100;
+    waterMat.uniforms.uFog.value.copy(d.fog);
+    const flow01 = (state.riverFlow / 100) * (0.28 + d.flowRate / 380);
+    waterMat.uniforms.uFlow.value = flow01;
+    waterMat.uniforms.uTime.value = t;
+
+    layoutAnchors();
+
+    if (state.rebuildAt >= 0) {
+      state.fade -= dt * 1.25;
+      if (state.fade <= 0.5 && state.rebuildAt === 0.5) {
+        state.era = state.pendingEra;
+        buildEra(state.era);
+        state.rebuildAt = -1;
+      }
+    } else if (state.fade < 1) state.fade = Math.min(1, state.fade + dt * 1.25);
+    eraRoot.scale.setScalar(0.94 + 0.06 * state.fade);
+    movers.scale.setScalar(0.94 + 0.06 * state.fade);
+
+    if (state.playing) {
+      state.tourT += dt;
+      if (state.tourT > 8) { state.tourT = 0; setEra(state.era + 1, true); }
+    }
+
+    const speed = flow01 * 7;
+    boats.forEach((b) => {
+      b.z += b.dir * b.speed * speed * dt * 0.32;
+      if (b.z > 140) b.z = -140;
+      if (b.z < -140) b.z = 140;
+      const amp = Math.max(5, d.riverWidth * 0.3);
+      b.mesh.position.set(THREE.MathUtils.clamp(b.lane, -amp, amp), -0.05, b.z);
+      b.mesh.rotation.y = b.dir > 0 ? 0 : Math.PI;
+    });
+    if (ferry) {
+      ferry.position.set(Math.sin(t * 0.2 * (0.35 + flow01)) * d.riverWidth * 0.3, -0.02, 20);
+      ferry.rotation.y = Math.PI / 2 + Math.cos(t * 0.2) * 0.18;
+    }
+    cars.forEach((c) => {
+      c.t = (c.t + dt * 0.085 * (0.45 + flow01)) % 1;
+      const span = d.riverWidth + 18;
+      c.mesh.position.set((c.t * 2 - 1) * span * 0.5 * c.dir, 4.1, c.lane);
+      c.mesh.rotation.y = c.dir > 0 ? 0 : Math.PI;
+    });
+    if (train) train.position.set(Math.sin(t * 0.17) * (d.riverWidth + 18) * 0.4, 3.85, 0);
+    smokes.forEach((s) => {
+      const ph = (t * 0.32 + s.phase) % 1;
+      const baseX = bx(s.ch.side, s.ch.inland, d.riverWidth) - 2.4;
+      s.mesh.position.set(baseX + Math.sin(t + s.phase) * 0.45, s.ch.y + ph * 8, s.ch.z);
+      const sc = 0.7 + ph * 2.4;
+      s.mesh.scale.setScalar(sc);
+      s.mesh.material.opacity = 0.34 * (1 - ph) * Math.min(1, 0.35 + d.engineered / 80);
+    });
+    birds.forEach((b) => {
+      const a = t * b.s + b.o;
+      b.mesh.position.set(Math.cos(a) * b.r, b.h + Math.sin(a * 2) * 1.1, Math.sin(a) * b.r * 0.55);
+      b.mesh.rotation.y = -a;
+    });
+
+    if (state.view === 'BOAT' && boats[0] && state.camTween <= 0) {
+      const p = boats[0].mesh.position;
+      camera.position.lerp(tmpV.set(p.x + 12, 6, p.z + 14), 1 - Math.pow(0.05, dt));
+      controls.target.lerp(tmpV.set(p.x, 0.6, p.z), 1 - Math.pow(0.05, dt));
+    } else if (state.view === 'BOAT' && ferry && state.camTween <= 0 && !boats[0]) {
+      const p = ferry.position;
+      camera.position.lerp(tmpV.set(p.x + 12, 6, p.z + 14), 1 - Math.pow(0.05, dt));
+      controls.target.lerp(tmpV.set(p.x, 0.6, p.z), 1 - Math.pow(0.05, dt));
+    } else if (state.camTween > 0) {
+      const tot = 1.2;
+      state.camTween = Math.max(0, state.camTween - dt);
+      const e = ease(1 - state.camTween / tot);
+      camera.position.lerpVectors(state.camFrom, state.camTo, e);
+      controls.target.lerpVectors(state.lookFrom, state.lookTo, e);
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
+    if (t > 0.25) document.getElementById('load').classList.add('hide');
+  }
+  animate();
+  </script>
+</body>
+</html>
